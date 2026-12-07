@@ -154,19 +154,27 @@ enum QuickLauncherLogic {
         return !existing.contains(current)
     }
 
-    /// Launcher turns are plain chat: no tools, no MCP, no thinking, no voice
-    /// styling — a quick question deserves a fast, clean answer.
-    ///
-    /// The app-level agent's PERSONA and sampling do apply (that's what picking
-    /// one means), but its tool loop deliberately does not: this panel has no
-    /// tool-call cards and no approval surface, so a loop here would run blind.
-    /// "Open in chat" is one keystroke away, and that window has both.
+    /// Launcher turns carry the agent's persona and sampling, and they run the
+    /// tool loop so that read-only tools (webSearch, browse) work end-to-end.
+    /// Destructive tools (codeExecution) are auto-rejected — the panel has no
+    /// approval surface, so only safe operations are auto-approved.
     static func turnConfig(resolved: ResolvedAgentSettings = ResolvedAgentSettings()) -> ChatTurnEngine.TurnConfig {
-        var config = ChatTurnEngine.TurnConfig.from(resolved)
-        config.agentMode = false
-        config.mcpMode = false
-        config.tools = []
-        return config
+        ChatTurnEngine.TurnConfig.from(resolved)
+    }
+
+    /// Auto-approve read-only tools in the Quick Launcher. Destructive
+    /// operations (shell, file edits, media generation) are rejected — the
+    /// panel has no approval surface for those.
+    static func isSafeTool(_ kind: AgentToolKind) -> Bool {
+        switch kind {
+        case .webSearch, .browse, .readFile, .listFiles, .searchFiles,
+             .searchDocuments, .saveMemory, .cwd, .listProcesses:
+            return true
+        case .shell, .writeFile, .editFile, .killProcess,
+             .generateImage, .generateSpeech, .generateMusic,
+             .generateSound, .generateVideo, .createTask, .readProcessOutput:
+            return false
+        }
     }
 
     // MARK: Geometry
@@ -413,7 +421,7 @@ final class QuickLauncherController: NSObject, ObservableObject, NSWindowDelegat
         let resolved = appState.resolvedAgentSettings(agentId: appState.defaultAgentId)
         appState.chatEngine.runTurn(sessionId: sid, userText: text, images: nil, videos: nil, audio: nil,
                                     config: QuickLauncherLogic.turnConfig(resolved: resolved),
-                                    approval: { _ in false })
+                                    approval: { kind in QuickLauncherLogic.isSafeTool(kind) })
         updatePanelFrame(keepTopEdge: true)
     }
 

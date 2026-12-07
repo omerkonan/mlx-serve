@@ -14,17 +14,27 @@ final class QuickLauncherTests: XCTestCase {
         XCTAssertEqual(QuickLauncherHotKey.carbonModifiers, 4096, "Carbon controlKey (1 << 12)")
     }
 
-    // MARK: Turn config — quick launcher turns are plain chat
+    // MARK: Turn config — quick launcher inherits agent settings, does NOT clear them
 
     func testTurnConfigIsPlainChat() {
         let config = QuickLauncherLogic.turnConfig()
-        XCTAssertFalse(config.agentMode)
+        XCTAssertFalse(config.agentMode)  // default ResolvedAgentSettings has toolsEnabled=false
         XCTAssertFalse(config.mcpMode)
         XCTAssertFalse(config.enableThinking)
         XCTAssertFalse(config.voiceStyle)
         XCTAssertNil(config.workingDirectory)
         XCTAssertNil(config.documentIndex)
         XCTAssertNil(config.telegramChatId)
+    }
+
+    func testTurnConfigPreservesToolsFromResolved() {
+        var resolved = ResolvedAgentSettings()
+        resolved.toolsEnabled = true
+        resolved.tools = [.webSearch, .browse, .readFile]
+        let config = QuickLauncherLogic.turnConfig(resolved: resolved)
+        XCTAssertTrue(config.agentMode)
+        XCTAssertEqual(config.tools, [.webSearch, .browse, .readFile])
+        XCTAssertEqual(config.mcpMode, false)
     }
 
     // MARK: Submit decision
@@ -52,6 +62,34 @@ final class QuickLauncherTests: XCTestCase {
 
     func testIdleSubmits() {
         XCTAssertEqual(QuickLauncherLogic.submitDecision(text: "hi", serverRunning: true, composer: .idle), .submit)
+    }
+
+    // MARK: Safe-tool gate (auto-approve in Quick Launcher)
+
+    func testSafeToolApprovesReadOnly() {
+        XCTAssertTrue(QuickLauncherLogic.isSafeTool(.webSearch))
+        XCTAssertTrue(QuickLauncherLogic.isSafeTool(.browse))
+        XCTAssertTrue(QuickLauncherLogic.isSafeTool(.readFile))
+        XCTAssertTrue(QuickLauncherLogic.isSafeTool(.listFiles))
+        XCTAssertTrue(QuickLauncherLogic.isSafeTool(.searchFiles))
+        XCTAssertTrue(QuickLauncherLogic.isSafeTool(.searchDocuments))
+        XCTAssertTrue(QuickLauncherLogic.isSafeTool(.saveMemory))
+        XCTAssertTrue(QuickLauncherLogic.isSafeTool(.cwd))
+        XCTAssertTrue(QuickLauncherLogic.isSafeTool(.listProcesses))
+    }
+
+    func testSafeToolRejectsDestructive() {
+        XCTAssertFalse(QuickLauncherLogic.isSafeTool(.shell))
+        XCTAssertFalse(QuickLauncherLogic.isSafeTool(.writeFile))
+        XCTAssertFalse(QuickLauncherLogic.isSafeTool(.editFile))
+        XCTAssertFalse(QuickLauncherLogic.isSafeTool(.killProcess))
+        XCTAssertFalse(QuickLauncherLogic.isSafeTool(.generateImage))
+        XCTAssertFalse(QuickLauncherLogic.isSafeTool(.generateSpeech))
+        XCTAssertFalse(QuickLauncherLogic.isSafeTool(.generateMusic))
+        XCTAssertFalse(QuickLauncherLogic.isSafeTool(.generateSound))
+        XCTAssertFalse(QuickLauncherLogic.isSafeTool(.generateVideo))
+        XCTAssertFalse(QuickLauncherLogic.isSafeTool(.createTask))
+        XCTAssertFalse(QuickLauncherLogic.isSafeTool(.readProcessOutput))
     }
 
     // MARK: Session reuse
